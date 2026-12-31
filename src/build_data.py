@@ -145,6 +145,7 @@ def build_gtfs_metrics(
 
     day_trip_stats: dict[str, pd.DataFrame] = {}
     day_summaries: dict[str, dict] = {}
+    route_summaries: list[pd.DataFrame] = []
     weekday_stop_times: pd.DataFrame | None = None
     route_block_intervals: dict[str, pd.DataFrame] = {}
     route_trip_intervals: dict[str, pd.DataFrame] = {}
@@ -193,6 +194,8 @@ def build_gtfs_metrics(
         peak_trips_by_route = sweep_peak(stats, "route_id")
         route_stats["peak_blocks"] = route_stats.route_id.map(peak_blocks_by_route).fillna(0).astype(int)
         route_stats["peak_trips"] = route_stats.route_id.map(peak_trips_by_route).fillna(0).astype(int)
+        route_stats["day_type"] = label
+        route_summaries.append(route_stats)
         day_summaries[label] = {
             "date": date,
             "services": services,
@@ -267,7 +270,10 @@ def build_gtfs_metrics(
         [df.assign(day_type=k) for k, df in day_trip_stats.items() if k in ("weekday", "saturday", "sunday")],
         ignore_index=True,
     )
-    route_day_metrics.to_parquet(PROCESSED / "route_day_metrics.parquet", index=False)
+    route_day_metrics.to_parquet(PROCESSED / "trip_day_metrics.parquet", index=False)
+    pd.concat(route_summaries, ignore_index=True).to_parquet(
+        PROCESSED / "route_day_summary.parquet", index=False
+    )
     day_trip_stats["route_period_freq"].to_parquet(PROCESSED / "route_period_freq.parquet", index=False)
     day_trip_stats["route_period_peak_trips"].to_parquet(
         PROCESSED / "route_period_peak_trips.parquet", index=False
