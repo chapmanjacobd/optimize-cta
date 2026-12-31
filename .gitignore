@@ -1,0 +1,6 @@
+# Downloaded and generated data
+data/
+outputs/cache/
+__pycache__/
+*.pyc
+.venv/
