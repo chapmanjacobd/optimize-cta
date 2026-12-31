@@ -120,6 +120,8 @@ class TransitModel:
         self.np = len(self.periods)
         self.period_idx = {p: i for i, p in enumerate(self.periods)}
 
+        self._baseline_boardings: float = float("nan")
+        self._baseline_hours: float = float("nan")
         self._load_supply()
         self._load_od()
         self._build_graphs()
@@ -258,7 +260,6 @@ class TransitModel:
             Z_nodes = self.nz + np.arange(self.nz)
             D_nodes = 2 * self.nz + np.arange(self.nz)
             offset = 3 * self.nz
-            R_base = offset + np.arange(n_rz)
 
             edges: list[tuple] = []
             # (u, v, edge_type, route_idx, zone_idx, factor_row, factor_col, headway, runtime, fixed)

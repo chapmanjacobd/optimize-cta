@@ -13,7 +13,7 @@ def test_waterfill_equal_cells_split_hours_equally() -> None:
     h = np.array([1.0, 1.0])
     lo = np.array([0.5, 0.5])
     hi = np.array([2.0, 2.0])
-    x, info = _solve_waterfill(a, h, (lo, hi), target_hours=3.0, inequal=[], e=0.5)
+    x, _ = _solve_waterfill(a, h, (lo, hi), target_hours=3.0, inequal=[], e=0.5)
     assert np.allclose(x, [1.5, 1.5], atol=1e-6)
     assert np.isclose(np.dot(h, x), 3.0, atol=1e-6)
     assert all(lo <= x) and all(x <= hi)

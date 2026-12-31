@@ -7,9 +7,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import least_squares, minimize
+from scipy.optimize import least_squares
 
-from common import FLEET_SIZE, PERIOD_NAMES, TARGET_FREQUENCY_ELASTICITY
+from common import FLEET_SIZE, TARGET_FREQUENCY_ELASTICITY
 from model import TransitModel
 
 MIN_HEADWAY_BY_PERIOD = {
@@ -124,13 +124,12 @@ def _solve_waterfill(
     k = len(inequal)
     all_subsets = list(range(1 << k))
     best = None
-    last_s = None
     for mask in all_subsets:
         active = [j for j in range(k) if mask & (1 << j)]
         if not active:
             mu = np.zeros(k)
         else:
-            def resid(mu_act: np.ndarray) -> np.ndarray:
+            def resid(mu_act: np.ndarray, active: list[int] = active) -> np.ndarray:
                 mu_try = np.zeros(k)
                 mu_try[active] = mu_act
                 lam = solve_lambda(mu_try)
@@ -163,7 +162,6 @@ def _solve_waterfill(
             obj = float(np.sum(a * np.power(x, e)))
             if best is None or obj > best[0]:
                 best = (obj, x.copy(), mu.copy(), g.copy())
-                last_s = x
         if not active and feasible:
             break  # unconstrained solution is feasible; optimal by convexity
     if best is None:
@@ -345,13 +343,13 @@ def scenario_30min_band(m: TransitModel, baseline) -> ScenarioDef:
         "downgraded_to_45min": int(n_cells - n_up),
         "band_service_hours": float(h0[band].sum()),
         "band_ridership_share": float(y0[band].sum() / max(y0.sum(), 1e-9)),
-        "balanced_nonband_adjustments": float(
-            np.abs(factors[nonband] - 1.0).sum()
-        ),
+        "band_net_service_hours_change": float((h0 * (factors - 1.0))[band].sum()),
+        "nonband_net_service_hours_change": float((h0 * (factors - 1.0))[~band & active].sum()),
+        "nonband_cells_changed": int(((factors != 1.0) & ~band & active).sum()),
     }
     return ScenarioDef(
         name="S1_headway_rationalization",
-        description="All route-periods with 20-40 min scheduled headways are moved to 15 min (if high ridership/hour) or 45 min; hours kept neutral via small balancing adjustments on non-band route-periods.",
+        description="All route-periods with 20-40 min scheduled headways are moved to 15 min (if high ridership/hour) or 45 min; net hour savings are reallocated to high-productivity non-band route-periods so total hours stay constant.",
         factors=factors,
         details=details,
     )
@@ -442,7 +440,6 @@ def select_discontinued_routes(m: TransitModel, baseline, max_routes: int = 10, 
     present_pairs = set(
         zip(rz.route_id, rz.period, rz.zone_id)
     )
-    all_periods = list(m.periods)
     zones_served_by_route: dict[str, set[tuple[str, str]]] = {}
     for r in m.route_ids:
         sub = rz[rz.route_id == r]
@@ -489,6 +486,9 @@ def scenario_network_consolidation(
     )
     info["removed_routes"] = removed
     info["removed_route_names"] = [m.route_names[r] for r in removed]
+    info["removed_route_service_hours"] = float(
+        sum(m.base_service_hours[m.route_idx[r]].sum() for r in removed)
+    )
     return ScenarioDef(
         name="S5_network_consolidation",
         description=(

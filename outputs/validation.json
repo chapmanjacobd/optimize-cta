@@ -1,0 +1,110 @@
+{
+  "route_corr": 0.9955577268155362,
+  "route_log_corr": 0.9909326734592845,
+  "route_wmape_pct": 5.673085783613615,
+  "zone_corr_target": 0.9871830989162644,
+  "zone_corr_2012": 0.9788071622257845,
+  "avg_unlinked_trip_miles": 2.5069802715788345,
+  "beta_cost": 1.474565365409182,
+  "realized_elasticity": 0.4538707637463367,
+  "mean_log_cost_change_uniform_10pct": -0.026784111885972166,
+  "demand_scale_linked_trips": 472306.58074061037,
+  "oct2026_avg_weekday": 702256.7000000001,
+  "lodes_trips": 1086121,
+  "lodes_od_pairs": 10279,
+  "calibration_history": [
+    {
+      "iteration": 0,
+      "wape_share": 0.24157661466007374,
+      "corr": 0.7393586488710914
+    },
+    {
+      "iteration": 1,
+      "wape_share": 0.1685412686507657,
+      "corr": 0.8628419759977233
+    },
+    {
+      "iteration": 2,
+      "wape_share": 0.12133540043808987,
+      "corr": 0.9233664887351823
+    },
+    {
+      "iteration": 3,
+      "wape_share": 0.09065677364915557,
+      "corr": 0.9547421665134418
+    },
+    {
+      "iteration": 4,
+      "wape_share": 0.07040003653644768,
+      "corr": 0.971773833223555
+    },
+    {
+      "iteration": 5,
+      "wape_share": 0.05648312099083714,
+      "corr": 0.9816733217807416
+    },
+    {
+      "iteration": 6,
+      "wape_share": 0.04627953928321248,
+      "corr": 0.9877387080028805
+    },
+    {
+      "iteration": 7,
+      "wape_share": 0.038603979210261326,
+      "corr": 0.9915518079760052
+    },
+    {
+      "iteration": 8,
+      "wape_share": 0.03273240261061161,
+      "corr": 0.9939871465565988
+    },
+    {
+      "iteration": 9,
+      "wape_share": 0.028365428918068085,
+      "corr": 0.9955577268155357
+    }
+  ],
+  "biases_at_lower_bound": 10,
+  "biases_at_upper_bound": 0,
+  "s2_elasticity_sensitivity": [
+    {
+      "elasticity_target": 0.3,
+      "beta_cost_used": 0.9830435769394545,
+      "boardings_change_pct": 6.201066398607913,
+      "avg_wait_min": 7.464962956033947,
+      "avg_journey_min": 33.56870078384654
+    },
+    {
+      "elasticity_target": 0.45,
+      "beta_cost_used": 1.474565365409182,
+      "boardings_change_pct": 8.48475840992593,
+      "avg_wait_min": 7.3303185696906015,
+      "avg_journey_min": 33.17883305392551
+    },
+    {
+      "elasticity_target": 0.6,
+      "beta_cost_used": 1.966087153878909,
+      "boardings_change_pct": 11.171839131154204,
+      "avg_wait_min": 7.2000734915395705,
+      "avg_journey_min": 32.75475261314069
+    }
+  ],
+  "top20_ridership_share": 0.43852608802354565,
+  "elasticity_curve": {
+    "multipliers": [
+      0.85,
+      0.925,
+      1.0,
+      1.1,
+      1.2
+    ],
+    "boardings_index": [
+      0.9258061517801013,
+      0.9643443706917941,
+      1.0,
+      1.0442077919604442,
+      1.0846329918948918
+    ],
+    "slope": 0.45897481172165877
+  }
+}

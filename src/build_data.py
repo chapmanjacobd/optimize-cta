@@ -8,13 +8,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from pathlib import Path
 
 import duckdb
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-from shapely.geometry import Point
 
 from common import (
     CTA_FACTS_2026,
@@ -22,7 +20,6 @@ from common import (
     PERIOD_DEMAND_SHARE,
     PERIOD_MINUTES,
     PERIOD_NAMES,
-    PERIODS,
     PROCESSED,
     RAW,
     SATURDAY_DATE,
@@ -148,7 +145,6 @@ def build_gtfs_metrics(
     route_summaries: list[pd.DataFrame] = []
     weekday_stop_times: pd.DataFrame | None = None
     route_block_intervals: dict[str, pd.DataFrame] = {}
-    route_trip_intervals: dict[str, pd.DataFrame] = {}
 
     for label, date in [
         ("weekday", WEEKDAY_DATE),
@@ -208,7 +204,6 @@ def build_gtfs_metrics(
             "peak_trips": int(max(sweep_peak(stats).values(), default=0)),
         }
         if label == "weekday":
-            service_trip_ids = set(stats.trip_id)
             # Load all weekday stop times with parsed timestamps (one scan of the raw table).
             weekday_stop_times = con.execute(
                 """
@@ -278,6 +273,8 @@ def build_gtfs_metrics(
     day_trip_stats["route_period_peak_trips"].to_parquet(
         PROCESSED / "route_period_peak_trips.parquet", index=False
     )
+
+    assert weekday_stop_times is not None, "weekday stop_times were not loaded"
 
     # ---- Zones for stops ----
     ca = gpd.read_file(RAW / "community_areas.geojson").to_crs(4326)
@@ -384,7 +381,7 @@ def build_gtfs_metrics(
                 "direction_id": direction_id,
                 "zone_id": zone_id,
                 "period": period,
-                "trips_serving": int(len(g)),
+                "trips_serving": len(g),
                 "period_minutes": pm,
                 "headway_min": hw,
                 "freq_per_hr": 60.0 / hw if hw > 0 else np.nan,
@@ -433,7 +430,7 @@ def build_gtfs_metrics(
         "gtfs_weekday_peak_trips": day_summaries["weekday"]["peak_trips"],
         "gtfs_saturday_revenue_hours": day_summaries["saturday"]["revenue_hours"],
         "gtfs_sunday_revenue_hours": day_summaries["sunday"]["revenue_hours"],
-        "zones_total": int(len(zones)),
+        "zones_total": len(zones),
         "zones_chicago_ca": int((zones.zone_type == "chicago_ca").sum()),
         "zones_suburb": int((zones.zone_type == "suburb").sum()),
     }
@@ -473,7 +470,7 @@ def build_ridership() -> tuple[pd.DataFrame, dict]:
     d["month"] = d.date.dt.to_period("M")
     system_daily = d.groupby(["date", "daytype"], as_index=False)["rides"].sum()
     summary = {
-        "trailing12_n_routes": int(len(agg)),
+        "trailing12_n_routes": len(agg),
         "trailing12_avg_weekday": float(agg.avg_weekday.sum()),
         "trailing12_avg_saturday": float(agg.avg_saturday.sum()),
         "trailing12_avg_sunday": float(agg.avg_sunday.sum()),
@@ -702,10 +699,10 @@ def build_lodes_od(zones: pd.DataFrame) -> dict:
     od.to_parquet(PROCESSED / "od_commute_zones.parquet", index=False)
     zones.to_parquet(PROCESSED / "zones.parquet", index=False)
     summary = {
-        "zones": int(len(zones)),
-        "zones_with_od": int(len(set(od.home_zone) | set(od.work_zone))),
+        "zones": len(zones),
+        "zones_with_od": len(set(od.home_zone) | set(od.work_zone)),
         "lodes_in_zone_trips": int(od.commute_trips.sum()),
-        "od_pairs_nonzero": int(len(od)),
+        "od_pairs_nonzero": len(od),
         "home_zone_jobs_residents_top": od.groupby("home_zone").commute_trips.sum().sort_values(ascending=False).head(10).round(0).to_dict(),
         "work_zone_jobs_top": od.groupby("work_zone").commute_trips.sum().sort_values(ascending=False).head(10).round(0).to_dict(),
     }
