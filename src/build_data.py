@@ -350,16 +350,47 @@ def build_gtfs_metrics(
     ).merge(stops_zones[["stop_id", "zone_id"]], on="stop_id", how="left")
     assert st.zone_id.notna().all(), "all weekday bus stops must map to a zone"
     # Count trips serving each route-dir-zone-period using departure time at stop.
+    # Headway uses the median gap between consecutive trips in the period (more
+    # accurate when service only covers part of a long period such as night),
+    # falling back to period_minutes / trips when fewer than two trips exist.
     st["period"] = period_of_seconds(st.dep_sec.to_numpy())
-    zone_freq = (
-        st.groupby(["route_id", "direction_id", "zone_id", "period"])["trip_id"]
-        .nunique()
-        .rename("trips_serving")
-        .reset_index()
+    trip_zone = (
+        st.groupby(["route_id", "direction_id", "zone_id", "period", "trip_id"], as_index=False)
+        .dep_sec.min()
     )
-    zone_freq["period_minutes"] = zone_freq.period.map(PERIOD_MINUTES)
-    zone_freq["freq_per_hr"] = zone_freq.trips_serving / (zone_freq.period_minutes / 60.0)
-    zone_freq["headway_min"] = 60.0 / zone_freq.freq_per_hr
+    # Put early-morning night trips after 22:00 so gaps across midnight are valid.
+    trip_zone["t_sec"] = trip_zone.dep_sec + np.where(
+        (trip_zone.period == "night") & (trip_zone.dep_sec < 6 * 3600), 24 * 3600, 0
+    )
+
+    def median_gap(times: pd.Series, period_min: float) -> float:
+        vals = np.sort(times.to_numpy(dtype=float))
+        if len(vals) >= 2:
+            gaps = np.diff(vals) / 60.0
+            gaps = gaps[gaps > 0]
+            if len(gaps) > 0:
+                return float(np.median(gaps))
+        return float(period_min / max(len(vals), 1))
+
+    zrows = []
+    for (route_id, direction_id, zone_id, period), g in trip_zone.groupby(
+        ["route_id", "direction_id", "zone_id", "period"]
+    ):
+        pm = PERIOD_MINUTES[period]
+        hw = median_gap(g.t_sec, pm)
+        zrows.append(
+            {
+                "route_id": route_id,
+                "direction_id": direction_id,
+                "zone_id": zone_id,
+                "period": period,
+                "trips_serving": int(len(g)),
+                "period_minutes": pm,
+                "headway_min": hw,
+                "freq_per_hr": 60.0 / hw if hw > 0 else np.nan,
+            }
+        )
+    zone_freq = pd.DataFrame(zrows)
     zone_freq.to_parquet(PROCESSED / "route_zone_frequency.parquet", index=False)
 
     # Zone-to-zone runtime along each route-direction, including intra-zone travel time.
@@ -530,6 +561,62 @@ def build_equity_and_zones() -> pd.DataFrame:
     return zones
 
 
+def build_zone_targets(route_ridership: pd.DataFrame) -> pd.DataFrame:
+    """Estimate current zone-level bus boardings/alightings from 2012 stop usage.
+
+    2012 stop boardings/alightings are distributed among the current routes
+    serving each stop in proportion to current route ridership, then scaled to
+    each route's trailing-12-month average weekday ridership. Routes introduced
+    after 2012 are distributed across their zones using scheduled service.
+    """
+    b = pd.read_csv(RAW / "bus_stop_boardings_2012.csv", dtype={"stop_id": str})
+    stops_zones = pd.read_parquet(PROCESSED / "stops_zones.parquet")[["stop_id", "zone_id"]]
+    b = b.merge(stops_zones, on="stop_id", how="inner")
+    rid = route_ridership.set_index("route")["avg_weekday"].to_dict()
+    route_list = set(rid)
+    rz = pd.read_parquet(PROCESSED / "route_zone_frequency.parquet")
+    rz["route_id"] = rz.route_id.astype(str)
+    fallback = (
+        rz.groupby(["route_id", "zone_id"]).trips_serving.sum().reset_index()
+    )
+    fallback["share"] = fallback.trips_serving / fallback.groupby("route_id").trips_serving.transform("sum")
+
+    def make_target(col: str) -> pd.Series:
+        rows = []
+        for _, row in b.iterrows():
+            routes = [r.strip() for r in str(row.routes).split(",") if r.strip() in route_list]
+            if not routes:
+                continue
+            val = float(row[col])
+            if val <= 0:
+                continue
+            w = np.array([max(rid[r], 1.0) for r in routes], dtype=float)
+            w = w / w.sum()
+            for r, share in zip(routes, w):
+                rows.append((r, row.zone_id, val * share))
+        df = pd.DataFrame(rows, columns=["route", "zone_id", "val"])
+        z = df.groupby(["route", "zone_id"], as_index=False).val.sum()
+        z["share"] = z.val / z.groupby("route").val.transform("sum")
+        z["target"] = z.share * z.route.map(rid)
+        out = z.groupby("zone_id").target.sum()
+        covered = set(z.route.unique())
+        missing = [r for r in rid if r not in covered]
+        for r in missing:
+            fb = fallback[fallback.route_id == r]
+            if len(fb):
+                out = out.add(fb.set_index("zone_id").share * rid[r], fill_value=0.0)
+        return out
+
+    tb = make_target("boardings")
+    ta = make_target("alightings")
+    zones = pd.read_parquet(PROCESSED / "zones_basic.parquet")
+    out = pd.DataFrame({"zone_id": zones.zone_id})
+    out["boardings_target"] = out.zone_id.map(tb).fillna(0.0)
+    out["alightings_target"] = out.zone_id.map(ta).fillna(0.0)
+    out.to_parquet(PROCESSED / "zone_targets.parquet", index=False)
+    return out
+
+
 def build_lodes_od(zones: pd.DataFrame) -> dict:
     """Aggregate LODES 2024 Illinois commute flows to CTA zones."""
     tracts = gpd.read_file(RAW / "il_tracts_2024.zip").to_crs(4326)
@@ -630,6 +717,7 @@ def main() -> None:
     routes, trips, stops = load_base_gtfs()
     gtfs_summary = build_gtfs_metrics(routes, trips, stops)
     ridership, ridership_summary = build_ridership()
+    build_zone_targets(ridership)
     zones = build_equity_and_zones()
     od_summary = build_lodes_od(zones)
     out = {

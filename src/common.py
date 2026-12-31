@@ -66,3 +66,19 @@ TRANSFER_PENALTY_MIN = 3.0
 LOGIT_THETA = 0.25  # scale parameter on generalized minutes
 BUS_CAPACITY = 60  # riders per bus, planning capacity
 FLEET_SIZE = CTA_FACTS_2026["buses"]
+
+# Demand synthesis parameters (see README for rationale and validation).
+# LODES commute flows are local-share weighted because long commutes are
+# disproportionately carried by rail/car; a local non-work gravity component
+# fills the non-commute share of bus trips. Calibrated so the baseline model's
+# average bus trip length matches NTD 2025 (2.45 passenger miles per boarding).
+COMMUTE_DISTANCE_DECAY_PER_KM = 0.024
+NONWORK_GRAVITY_SCALE_KM = 3.8
+COMMUTE_SHARE_BY_PERIOD = {
+    "am_peak": 0.55,
+    "midday": 0.30,
+    "pm_peak": 0.55,
+    "evening": 0.20,
+    "night": 0.15,
+}
+EXPECTED_UNLINKED_TRIP_MILES = 2.45  # NTD 2025 passenger miles / UPT
